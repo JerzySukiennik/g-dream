@@ -1,0 +1,6 @@
+{
+ "factor": 1.05,
+ "sessions": [
+  {"name": "gdream-run-1", "account": "second", "hours": 5.5, "status": "RUNNING", "counted": true}
+ ]
+}
