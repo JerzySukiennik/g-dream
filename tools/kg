@@ -1,0 +1,13 @@
+#!/bin/bash
+# Kaggle CLI on one of the two accounts: tools/kg main|second <kaggle arguments>
+case "$1" in
+  main) TOK="$HOME/.kaggle/access_token" ;;
+  second) TOK="$HOME/.kaggle-gdev/access_token" ;;
+  *) echo "usage: tools/kg main|second <kaggle arguments>" >&2; exit 2 ;;
+esac
+shift
+[ -s "$TOK" ] || { echo "no token at $TOK" >&2; exit 1; }
+export KAGGLE_API_TOKEN="$(tr -d '[:space:]' < "$TOK")"
+PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/G-Images/.venv/bin/python"
+[ -x "$PY" ] || PY=python3
+exec "$PY" -m kaggle "$@" 2> >(grep -v "outdated" >&2)
