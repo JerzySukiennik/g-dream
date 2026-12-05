@@ -5,7 +5,8 @@ Every turn asks Kaggle what exists and derives the next move. The corpus lives o
 outputs; before the first session on the main account it is copied there as a private dataset, and a checkpoint
 that has to cross accounts travels the same way. The main account is shared with Dream, so the chain takes at
 most MAIN_BUDGET hours a week from it. The state file starts with the session that made the first checkpoint
-(the pipeline kernel), so the chain only ever resumes.
+(the pipeline kernel), so the chain only ever resumes. A session that Kaggle leaves in the queue is deleted and
+pushed again, at once by push.start and after QUEUE_PATIENCE seconds by a later turn.
 
     python tools/chain.py --once --state state/state.json     one turn (GitHub Actions)
     stop: a STOP file next to the state file, or disable the workflow
@@ -39,6 +40,7 @@ SESSION_CAP = 11.0
 SETUP_MARGIN = 0.5
 MIN_USEFUL = 0.8
 MAX_FAILS = 3
+QUEUE_PATIENCE = 1200
 BUSY = ("RUNNING", "QUEUED", "NEW_SCRIPT", "CANCEL_REQUESTED")
 FAILED = ("ERROR", "CANCEL_ACKNOWLEDGED")
 TMP = REPO / "Niepotrzebne/chain-tmp"
@@ -195,9 +197,8 @@ def launch(account, name, hours, sources, resume):
         "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4",
         "dataset_sources": [f"{user}/{s}" for kind, s in sources if kind == "dataset"], "competition_sources": [],
         "kernel_sources": [f"{user}/{s}" for kind, s in sources if kind == "kernel"], "model_sources": []}, indent=2))
-    res = kaggle(account, "kernels", "push", "-p", str(out))
-    log(f"push {user}/{name} ({hours} h): {res.strip().splitlines()[-1] if res.strip() else '(no output)'}")
-    return "successfully pushed" in res
+    log(f"launching {user}/{name} for {hours} h")
+    return push.start(token(account), f"{user}/{name}", out, say=log)
 
 
 def turn(st):
@@ -208,6 +209,11 @@ def turn(st):
     for s in sessions:
         if s.get("status") not in ("COMPLETE",) + FAILED:
             s["status"] = status(s["account"], s["name"])
+    last = sessions[-1] if sessions else None
+    if last and last["status"] == "QUEUED" and "ts" in last and time.time() - last["ts"] > QUEUE_PATIENCE:
+        kaggle(last["account"], "kernels", "delete", f"{ACCOUNTS[last['account']]['user']}/{last['name']}", "-y")
+        log(f"{last['name']} sat in the queue for {(time.time() - last['ts']) / 60:.0f} min, pushing it again")
+        sessions.pop()
     if any(s["status"] in BUSY or s["status"] == "NONE" for s in sessions[-1:]):
         print(f"busy: {sessions[-1]['name']} {sessions[-1]['status']}", flush=True)
         return

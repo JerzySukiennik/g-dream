@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a self-contained Kaggle kernel from a driver in kernels/ and push it: data/, model/ and train/ ride along as a base64 tarball, driver constants are overridden with --set KEY=JSON."""
+"""Build a self-contained Kaggle kernel from a driver in kernels/ and push it: data/, model/ and train/ ride along as a base64 tarball, driver constants are overridden with --set KEY=JSON. Kaggle gives a session a machine within seconds or leaves it queued for hours, so a new kernel that is still queued after a minute is deleted and pushed again."""
 
 import argparse
 import base64
@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -45,6 +46,45 @@ def build(driver, name, overrides):
     return HEAD.format(name=name, driver=driver, bundle=bundle()) + fleet.patched(code, overrides)
 
 
+def kaggle(token, *args, timeout=900):
+    env = {**os.environ, "KAGGLE_API_TOKEN": token}
+    try:
+        r = subprocess.run([str(VENV) if VENV.exists() else sys.executable, "-m", "kaggle", *args],
+                           capture_output=True, text=True, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT"
+    return "\n".join(ln for ln in (r.stdout + r.stderr).splitlines() if ln.strip() and "outdated" not in ln)
+
+
+def state(token, ref):
+    out = kaggle(token, "kernels", "status", ref)
+    m = re.search(r"KernelWorkerStatus\.(\w+)", out)
+    return m.group(1) if m else ("ABSENT" if "Cannot access kernel" in out else "UNKNOWN")
+
+
+def start(token, ref, folder, tries=12, patience=50, say=print):
+    fresh = state(token, ref) == "ABSENT"
+    for attempt in range(1, tries + 1):
+        out = kaggle(token, "kernels", "push", "-p", str(folder))
+        if "successfully pushed" not in out:
+            if attempt > 1 and "session count" in out:
+                time.sleep(20)
+                continue
+            say(f"push {ref}: {out.splitlines()[-1] if out else '(no output)'}")
+            return False
+        now, deadline = "QUEUED", time.time() + patience
+        while fresh and tries > 1 and now in ("QUEUED", "UNKNOWN", "ABSENT") and time.time() < deadline:
+            time.sleep(10)
+            now = state(token, ref)
+        if now != "QUEUED" or not fresh or attempt == tries:
+            say(f"push {ref}: {now.lower()} after {attempt} push{'es' if attempt > 1 else ''}")
+            return True
+        kaggle(token, "kernels", "delete", ref, "-y")
+        time.sleep(15)
+    say(f"push {ref}: no free session after {tries} tries")
+    return False
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("driver")
@@ -55,6 +95,7 @@ def main():
     p.add_argument("--source", action="append", default=[], help="kernel whose output to mount (slug or owner/slug)")
     p.add_argument("--dataset", action="append", default=[])
     p.add_argument("--dry", action="store_true", help="build only, do not push")
+    p.add_argument("--tries", type=int, default=12, help="pushes before a queued kernel is left to wait; 1 pushes once")
     a = p.parse_args()
 
     user, token = ACCOUNTS[a.account]
@@ -78,12 +119,7 @@ def main():
     print(f"built {out / 'kernel.py'} ({(out / 'kernel.py').stat().st_size / 1e3:.0f} KB) for {user}")
     if a.dry:
         return
-    env = {**os.environ, "KAGGLE_API_TOKEN": token.read_text().strip()}
-    r = subprocess.run([str(VENV) if VENV.exists() else sys.executable, "-m", "kaggle", "kernels", "push", "-p", str(out)],
-                       capture_output=True, text=True, env=env)
-    lines = [ln for ln in (r.stdout + r.stderr).splitlines() if ln.strip() and "outdated" not in ln]
-    print("\n".join(lines[-3:]))
-    if "successfully pushed" not in r.stdout + r.stderr:
+    if not start(token.read_text().strip(), f"{user}/{a.name}", out, max(a.tries, 1)):
         raise SystemExit(1)
 
 

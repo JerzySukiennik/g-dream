@@ -25,6 +25,9 @@ Training runs on Kaggle's two T4s, one process per GPU: reading clips at random
 from the input mount and `DataParallel` each cost more than half the speed, so
 packs are copied to local disk first, the tokenizer trains two variants side by
 side and keeps the better one, and the generator trains under `torchrun`.
+Kaggle either starts a session within seconds or leaves it queued for hours, so
+`tools/push.py` deletes a new kernel that is still queued after a minute and
+pushes it again.
 
 Sound is a second stage (video + caption -> audio tokens on G-Audio's codec) and
 is not in this version.
@@ -41,7 +44,7 @@ train/tokenize_corpus.py clip packs -> token corpus
 train/train_maskgit.py   generator training
 train/sample.py          captions -> labelled grids (mp4, webp, sheet), 4 s or continued
 train/fleet.py           one process per GPU
-kernels/                 Kaggle drivers: prep (CPU), vq, tok, mg, bench (GPU)
+kernels/                 Kaggle drivers: prep (CPU), vq, tok, mg, bench (GPU), pipeline (stages in one session)
 tools/push.py            builds a self-contained kernel and pushes it
 tools/chain.py           generator sessions one after another on two accounts
 tools/kg, tools/klog     Kaggle CLI on either account, log of a finished kernel
@@ -53,4 +56,5 @@ python tools/push.py bench --name gdream-bench --gpu --source gdream-prep-pe-0
 python tools/push.py vq  --name gdream-vq-2 --gpu --source gdream-prep-pe-0
 python tools/push.py tok --name gdream-tok-1 --gpu --source gdream-prep-pe-0 --source gdream-vq-2
 python tools/push.py mg  --name gdream-mg-s1 --gpu --source gdream-tok-1
+python tools/push.py pipeline --name gdream-run-1 --gpu --source gdream-prep-pe-0
 ```
