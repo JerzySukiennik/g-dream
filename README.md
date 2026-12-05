@@ -46,7 +46,7 @@ train/sample.py          captions -> labelled grids (mp4, webp, sheet), 4 s or c
 train/fleet.py           one process per GPU
 kernels/                 Kaggle drivers: prep (CPU), vq, tok, mg, bench (GPU), pipeline (stages in one session)
 tools/push.py            builds a self-contained kernel and pushes it
-tools/chain.py           generator sessions one after another on two accounts
+tools/chain.py           after the first run: tokenizes the remaining packs, then generator sessions one after another on two accounts
 tools/kg, tools/klog     Kaggle CLI on either account, log of a finished kernel
 ```
 
