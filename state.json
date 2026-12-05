@@ -5,8 +5,18 @@
    "name": "gdream-run-1",
    "account": "second",
    "hours": 5.5,
-   "status": "RUNNING",
+   "status": "COMPLETE",
    "counted": true
   }
- ]
+ ],
+ "steps": {
+  "second/gdream-run-1": 9240
+ },
+ "vals": {
+  "second/gdream-run-1": [
+   7.4697,
+   6.8989
+  ]
+ },
+ "extra_ts": 1796500177.1555977
 }
