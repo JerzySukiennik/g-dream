@@ -1,7 +1,7 @@
 # G-Dream
 
 Text to a short, soft, dreamlike film clip, trained from scratch. Built for
-[Dream](../../Dream), the dream recorder that shows its films through a concrete
+Dream, the dream recorder that shows its films through a concrete
 diffuser, so the model works at the size the slab can actually resolve:
 **112 x 32 pixels, 8 frames a second, 4 seconds**.
 
