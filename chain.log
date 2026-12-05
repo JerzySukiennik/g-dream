@@ -1,3 +1,6 @@
 [2026-12-05 20:49] second/gdream-run-1 ended at step 9240/200000, validation loss 7.4697 -> 6.8989
 [2026-12-05 20:49] launching jerzysukienik/gdream-tok-2 (7 packs) with gdream-run-1, gdream-prep-pe-2, gdream-prep-pe-3, gdream-prep-pe-4, gdream-prep-pika-0, gdream-prep-pika-1, gdream-prep-pika-2, gdream-prep-pika-3
 [2026-12-05 20:49] push jerzysukienik/gdream-tok-2: running after 1 push
+[2026-12-05 21:41] gdream-tok-2 is finished, the corpus is gdream-run-1 + gdream-tok-2
+[2026-12-05 21:41] launching jerzysukienik/gdream-mg-s2 (11.0 h from step 9240) with gdream-run-1, gdream-tok-2
+[2026-12-05 21:42] push jerzysukienik/gdream-mg-s2: running after 2 pushes

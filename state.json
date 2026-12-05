@@ -7,6 +7,13 @@
    "hours": 5.5,
    "status": "COMPLETE",
    "counted": true
+  },
+  {
+   "name": "gdream-mg-s2",
+   "account": "second",
+   "hours": 11.0,
+   "status": "QUEUED",
+   "ts": 1796503364.2268856
   }
  ],
  "steps": {
@@ -18,5 +25,6 @@
    6.8989
   ]
  },
- "extra_ts": 1796500177.1555977
+ "extra_ts": 1796500177.1555977,
+ "extra": "done"
 }
