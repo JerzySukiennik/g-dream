@@ -4,7 +4,8 @@
 Every turn asks Kaggle what exists and derives the next move. The corpus lives on the second account as kernel
 outputs; before the first session on the main account it is copied there as a private dataset, and a checkpoint
 that has to cross accounts travels the same way. The main account is shared with Dream, so the chain takes at
-most MAIN_BUDGET hours a week from it.
+most MAIN_BUDGET hours a week from it. The state file starts with the session that made the first checkpoint
+(the pipeline kernel), so the chain only ever resumes.
 
     python tools/chain.py --once --state state/state.json     one turn (GitHub Actions)
     stop: a STOP file next to the state file, or disable the workflow
@@ -30,9 +31,9 @@ KAGGLE = [str(VENV) if VENV.exists() else sys.executable, "-m", "kaggle"]
 ACCOUNTS = {"second": {"user": "jerzysukienik", "file": Path.home() / ".kaggle-gdev/access_token", "env": "KAGGLE_TOKEN_SECOND"},
             "main": {"user": "jerzysukiennik", "file": Path.home() / ".kaggle/access_token", "env": "KAGGLE_TOKEN_MAIN"}}
 HOME = "second"
-CORPUS_KERNELS = ["gdream-tok-1"]
+CORPUS_KERNELS = ["gdream-run-1"]
 PREFIX = "gdream-mg-s"
-MAX_STEPS = 60000
+MAX_STEPS = 200000
 MAIN_BUDGET = 15.0
 SESSION_CAP = 11.0
 SETUP_MARGIN = 0.5
@@ -104,7 +105,7 @@ def last_step(account, name, st):
     key = f"{account}/{name}"
     if key in st.setdefault("steps", {}):
         return st["steps"][key]
-    path = next(fetch(account, name, r"log\.jsonl$", TMP / "log").rglob("log.jsonl"), None)
+    path = next(fetch(account, name, r"(^|/)log\.jsonl$", TMP / "log").rglob("log.jsonl"), None)
     if not path:
         return None
     step = 0
@@ -166,7 +167,7 @@ def ensure_checkpoint(account, prev, st):
         return [("kernel", prev["name"])]
     key = f"{prev['account']}/{prev['name']}->{account}"
     if st.get("moved") != key:
-        dest = fetch(prev["account"], prev["name"], r"(maskgit\.pt|log\.jsonl)$", TMP / "ckpt")
+        dest = fetch(prev["account"], prev["name"], r"(^|/)(maskgit\.pt|log\.jsonl)$", TMP / "ckpt")
         if not next(dest.rglob("maskgit.pt"), None):
             log(f"no maskgit.pt in the output of {prev['name']}")
             return None
@@ -184,6 +185,7 @@ def ensure_checkpoint(account, prev, st):
 
 def launch(account, name, hours, sources, resume):
     user = ACCOUNTS[account]["user"]
+    sources = list(dict.fromkeys(sources))
     out = REPO / "Niepotrzebne" / f"kernel-{name}"
     out.mkdir(parents=True, exist_ok=True)
     code = push.build("mg", name, {"SESSION_HOURS": hours, "STEPS": MAX_STEPS, "EXPECT_RESUME": resume})
@@ -240,8 +242,6 @@ def turn(st):
         hours = hours_for(account, st)
         if not hours:
             continue
-        if not sessions and os.environ.get("GD_FIRST_HOURS"):
-            hours = min(hours, float(os.environ["GD_FIRST_HOURS"]))
         corpus = ensure_corpus(account, st)
         ckpt = ensure_checkpoint(account, prev, st) if corpus is not None else None
         if corpus is None or ckpt is None:

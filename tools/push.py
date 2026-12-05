@@ -13,6 +13,9 @@ import tarfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from train import fleet  # noqa: E402
+
 ACCOUNTS = {"main": ("jerzysukiennik", Path.home() / ".kaggle/access_token"),
             "second": ("jerzysukienik", Path.home() / ".kaggle-gdev/access_token")}
 VENV = REPO.parent / "G-Images/.venv/bin/python"
@@ -30,7 +33,7 @@ sys.path.insert(0, GD_CODE)
 def bundle():
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-        for folder in ("data", "model", "train"):
+        for folder in ("data", "model", "train", "kernels"):
             for path in sorted((REPO / folder).glob("*.py")):
                 tf.add(path, arcname=f"{folder}/{path.name}")
     return base64.b64encode(buf.getvalue()).decode()
@@ -39,11 +42,7 @@ def bundle():
 def build(driver, name, overrides):
     code = (REPO / "kernels" / f"{driver}.py").read_text(encoding="utf-8")
     code = re.sub(r'^""".*?"""\n', "", code, count=1, flags=re.S)
-    for key, value in overrides.items():
-        code, n = re.subn(rf"^{key} = .*$", lambda m: f"{key} = {value!r}", code, count=1, flags=re.M)
-        if n != 1:
-            raise SystemExit(f"{driver}.py has no constant {key}")
-    return HEAD.format(name=name, driver=driver, bundle=bundle()) + code
+    return HEAD.format(name=name, driver=driver, bundle=bundle()) + fleet.patched(code, overrides)
 
 
 def main():

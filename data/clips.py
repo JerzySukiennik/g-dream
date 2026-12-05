@@ -90,7 +90,8 @@ def localize(prefixes, dest):
     for prefix in prefixes:
         target = os.path.join(dest, os.path.basename(prefix))
         for ext in (".bin", ".jsonl", ".idx.npy", "_meta.json"):
-            shutil.copyfile(prefix + ext, target + ext)
+            if not (os.path.exists(target + ext) and os.path.getsize(target + ext) == os.path.getsize(prefix + ext)):
+                shutil.copyfile(prefix + ext, target + ext)
         out.append(target)
     return out
 

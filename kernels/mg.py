@@ -4,8 +4,10 @@ import glob
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 
 import torch
 
@@ -17,9 +19,11 @@ LAYERS = 12
 WIDTH = 640
 SAMPLE_STEPS = 16
 SAMPLE_SEEDS = 2
+TRIAL_STEPS = 20
 INPUT = os.environ.get("GD_INPUT", "/kaggle/input")
 WORK = os.environ.get("GD_OUT", "/kaggle/working")
 CODE = os.environ.get("GD_CODE", "/tmp/gdream")
+SCRATCH = os.environ.get("GD_SCRATCH", "/tmp/gdream-scratch")
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 from train import fleet, sample  # noqa: E402
@@ -41,44 +45,50 @@ if not (os.path.exists(vq) and os.path.exists(text)):
     raise SystemExit(f"{root} lacks vqvae.pt or text.json")
 print(f"{len(corpus)} corpus parts, tokenizer step {vq_steps.pop()}", flush=True)
 
-old = sorted(glob.glob(f"{INPUT}/**/maskgit.pt", recursive=True))
-if len(old) > 1 or (EXPECT_RESUME and not old):
-    raise SystemExit(f"expected {'one' if EXPECT_RESUME else 'at most one'} earlier maskgit.pt, found {old}")
-ckpt = os.path.join(WORK, "maskgit.pt")
-
 
 def at_step(path):
     return torch.load(path, map_location="cpu", weights_only=False)["step"] if os.path.exists(path) else 0
 
 
-def train(processes, hours):
-    args = [os.path.join(CODE, "train", "train_maskgit.py"), "--data", INPUT, "--out", WORK, "--steps", str(STEPS),
+found = sorted(glob.glob(f"{INPUT}/**/maskgit.pt", recursive=True))
+if EXPECT_RESUME and not found:
+    raise SystemExit("expected an earlier maskgit.pt, found none")
+old = max(found, key=at_step) if found else ""
+ckpt = os.path.join(WORK, "maskgit.pt")
+
+
+def train(processes, hours, out=WORK, steps=STEPS, grace=1500):
+    args = [os.path.join(CODE, "train", "train_maskgit.py"), "--data", INPUT, "--out", out, "--steps", str(steps),
             "--batch", str(BATCH), "--max-hours", str(round(hours, 3)), "--layers", str(LAYERS), "--width", str(WIDTH)]
-    if old and not os.path.exists(ckpt):
-        args += ["--resume", old[0]]
+    if old and out == WORK and not os.path.exists(ckpt):
+        args += ["--resume", old]
     if processes > 1:
         args = ["-m", "torch.distributed.run", "--nproc_per_node", str(processes), *args]
     proc = subprocess.Popen([sys.executable, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            env={**os.environ, "PYTHONUNBUFFERED": "1"})
-    try:
-        fleet.relay("train", proc.stdout)
-        return proc.wait(timeout=600)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        return -1
+                            env={**os.environ, "PYTHONUNBUFFERED": "1"}, start_new_session=True)
+    guard = threading.Timer(hours * 3600 + grace, os.killpg, (proc.pid, signal.SIGKILL))
+    guard.start()
+    fleet.relay("train", proc.stdout)
+    code = proc.wait()
+    guard.cancel()
+    return code
 
 
-before = at_step(old[0]) if old else 0
+before = at_step(old)
 if old:
-    old_log = os.path.join(os.path.dirname(old[0]), "log.jsonl")
+    print(f"resuming {old} at step {before}", flush=True)
+    old_log = os.path.join(os.path.dirname(old), "log.jsonl")
     if os.path.exists(old_log):
         shutil.copy(old_log, os.path.join(WORK, "log.jsonl"))
-code = train(max(gpus, int(os.environ.get("GD_PROCESSES", "1"))), SESSION_HOURS)
+processes = max(gpus, int(os.environ.get("GD_PROCESSES", "1")))
+if processes > 1:
+    trial = os.path.join(SCRATCH, "trial")
+    shutil.rmtree(trial, ignore_errors=True)
+    if train(processes, 0.05, trial, TRIAL_STEPS, 240) != 0 or at_step(os.path.join(trial, "maskgit.pt")) != TRIAL_STEPS:
+        print(f"the trial in {processes} processes failed, training in one process", flush=True)
+        processes = 1
+code = train(processes, SESSION_HOURS)
 after = at_step(ckpt)
-if code != 0 and after <= before and gpus > 1:
-    print(f"training in {gpus} processes exited with code {code}, falling back to one process", flush=True)
-    code = train(1, SESSION_HOURS - 0.2)
-    after = at_step(ckpt)
 if after <= before:
     raise SystemExit(f"the generator did not advance: step {before} -> {after} (exit code {code})")
 print(f"generator step {before} -> {after}", flush=True)

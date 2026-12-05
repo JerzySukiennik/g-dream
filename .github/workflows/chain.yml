@@ -34,7 +34,6 @@ jobs:
         env:
           KAGGLE_TOKEN_SECOND: ${{ secrets.KAGGLE_TOKEN_SECOND }}
           KAGGLE_TOKEN_MAIN: ${{ secrets.KAGGLE_TOKEN_MAIN }}
-          GD_FIRST_HOURS: "2"
         run: python tools/chain.py --once --state state/state.json
       - name: Save state
         if: always()
