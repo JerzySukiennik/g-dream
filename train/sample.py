@@ -34,13 +34,20 @@ def load_generator(path, dev):
 
 
 @torch.no_grad()
-def dream(model, cfg, vq, tok, prompts, dev, seed=0, steps=16, scale=4.0, temp=1.0):
+def dream(model, cfg, vq, tok, prompts, dev, seed=0, steps=16, scale=4.0, temp=1.0, extend=0, keep=2):
     text = torch.tensor([text_tokenizer.encode(tok, p, cfg.text_len, cfg.n_special) for p in prompts], device=dev)
     gen = torch.Generator(device=dev).manual_seed(seed)
+    grid = (-1, cfg.grid_t, cfg.grid_h, cfg.grid_w)
+    head = keep * cfg.frame_len
     with torch.autocast(dev, enabled=dev == "cuda"):
         ids = generate(model, text, cfg, steps=steps, scale=scale, temp=temp, generator=gen)
-        clips = vq.decode(ids.view(-1, cfg.grid_t, cfg.grid_h, cfg.grid_w))
-    return to_pixels(clips).cpu().numpy()
+        parts = [to_pixels(vq.decode(ids.view(grid))).cpu()]
+        for _ in range(extend):
+            init = torch.full_like(ids, -1)
+            init[:, :head] = ids[:, -head:]
+            ids = generate(model, text, cfg, steps=steps, scale=scale, temp=temp, init=init, generator=gen)
+            parts.append(to_pixels(vq.decode(ids.view(grid))).cpu()[:, keep * 4:])
+    return torch.cat(parts, dim=1).numpy()
 
 
 def main(argv=None):
@@ -53,6 +60,7 @@ def main(argv=None):
     p.add_argument("--steps", type=int, default=16)
     p.add_argument("--scale", type=float, default=4.0)
     p.add_argument("--temp", type=float, default=1.0)
+    p.add_argument("--extend", type=int, default=0, help="continuations of 3 s each, grown from the last frames")
     p.add_argument("--prompts", nargs="*", default=PROMPTS)
     p.add_argument("--threads", type=int, default=0)
     a = p.parse_args(argv)
@@ -64,15 +72,15 @@ def main(argv=None):
     model, cfg, step = load_generator(a.ckpt, dev)
     vq, _ = load_vq(a.vqvae, dev)
     tok = text_tokenizer.load(a.tokenizer)
-    takes = [dream(model, cfg, vq, tok, a.prompts, dev, seed, a.steps, a.scale, a.temp) for seed in range(a.seeds)]
+    takes = [dream(model, cfg, vq, tok, a.prompts, dev, seed, a.steps, a.scale, a.temp, a.extend) for seed in range(a.seeds)]
     rows = [[take[i] for take in takes] for i in range(len(a.prompts))]
-    name = os.path.join(a.out, f"gdream-{step:06d}")
+    name = os.path.join(a.out, f"gdream-{step:06d}" + (f"-x{a.extend}" if a.extend else ""))
     frames = media.grid_frames(rows, a.prompts, scale=4)
     soft = media.grid_frames(rows, a.prompts, scale=4, blur=1.6)
     media.write_mp4(frames, name + ".mp4")
     media.write_webp(frames, name + ".webp")
     media.write_webp(soft, name + "-dyfuzor.webp")
-    media.write_sheet(rows, name + ".png", a.prompts)
+    media.write_sheet(rows, name + ".png", a.prompts, picks=[round(i * (len(rows[0][0]) - 1) / 4) for i in range(5)])
     print(f"samples from step {step}: {name}.mp4 .webp -dyfuzor.webp .png", flush=True)
 
 

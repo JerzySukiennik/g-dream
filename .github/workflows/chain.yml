@@ -1,0 +1,60 @@
+# G-Dream generator training in the cloud: one turn of tools/chain.py per run, state on the chain-state branch; each run dispatches the next 10 minutes later, the cron is only a backup.
+name: chain
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: chain
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  turn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TZ: Europe/Warsaw
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: chain-state
+          path: state
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q kaggle==2.2.4 six
+      - name: One turn of the chain
+        env:
+          KAGGLE_TOKEN_SECOND: ${{ secrets.KAGGLE_TOKEN_SECOND }}
+          KAGGLE_TOKEN_MAIN: ${{ secrets.KAGGLE_TOKEN_MAIN }}
+          GD_FIRST_HOURS: "2"
+        run: python tools/chain.py --once --state state/state.json
+      - name: Save state
+        if: always()
+        working-directory: state
+        run: |
+          git config user.name "gdream-chain"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -qm "Chain turn $(date '+%F %H:%M')" && git push -q; }
+      - name: Stop when finished
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -e state/DONE ] || [ -e state/STOP ]; then gh workflow disable chain.yml --repo "$GITHUB_REPOSITORY"; fi
+      - name: Next turn
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -e state/DONE ] || [ -e state/STOP ]; then exit 0; fi
+          sleep 600
+          gh workflow run chain.yml --repo "$GITHUB_REPOSITORY"

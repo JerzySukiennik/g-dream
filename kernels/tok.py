@@ -18,15 +18,20 @@ if not torch.cuda.is_available() and not os.environ.get("GD_ALLOW_CPU"):
     raise SystemExit("no GPU in this session")
 packs = clips.find_packs(INPUT)
 vq = sorted(glob.glob(f"{INPUT}/**/vqvae.pt", recursive=True))
-if not packs or len(vq) != 1:
-    raise SystemExit(f"need clip packs and exactly one vqvae.pt: packs {len(packs)}, vqvae {vq}")
+text = sorted(glob.glob(f"{INPUT}/**/text.json", recursive=True))
+if not packs or len(vq) != 1 or len(text) > 1:
+    raise SystemExit(f"need clip packs, exactly one vqvae.pt and at most one text.json: packs {len(packs)}, vqvae {vq}, text {text}")
 step = torch.load(vq[0], map_location="cpu", weights_only=False)["step"]
 if step < MIN_VQ_STEP:
     raise SystemExit(f"tokenizer is only at step {step}")
 total = sum(clips.Pack(p).meta["n"] for p in packs)
 print(f"{len(packs)} packs, {total:,} clips, tokenizer step {step}", flush=True)
+extra = []
+if text:
+    shutil.copy(text[0], os.path.join(WORK, "text.json"))
+    extra = ["--tokenizer", os.path.join(WORK, "text.json")]
 done = tokenize_corpus.main(["--data", *packs, "--vqvae", vq[0], "--out", WORK,
-                             "--workers", os.environ.get("GD_WORKERS", "3")])
+                             "--workers", os.environ.get("GD_WORKERS", "3"), *extra])
 if done != total:
     raise SystemExit(f"tokenized {done} clips of {total}")
 shutil.copy(vq[0], os.path.join(WORK, "vqvae.pt"))
