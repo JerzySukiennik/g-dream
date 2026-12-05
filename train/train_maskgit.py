@@ -1,4 +1,4 @@
-"""Train the masked video-token transformer on the tokenized corpus; caption dropout from step zero, and every evaluation measures how much the caption actually lowers the loss."""
+"""Train the masked video-token transformer on the tokenized corpus; caption dropout from step zero, and every evaluation measures how much the caption actually lowers the loss. Under torchrun every GPU gets its own process and the gradients are averaged."""
 
 import argparse
 import glob
@@ -10,6 +10,7 @@ import time
 
 import numpy as np
 import torch
+import torch.distributed as dist
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from model.maskgit import DreamConfig, DreamMaskGIT, build_inputs  # noqa: E402
@@ -26,7 +27,7 @@ class Corpus:
                 continue
             base = meta_path[: -len("_meta.json")]
             rows = np.load(base + "_rows.npz")
-            video = np.load(base + "_video.npy", mmap_mode="r")
+            video = np.load(base + "_video.npy")
             if len(video) != meta["n"] or len(rows["val"]) != meta["n"]:
                 raise SystemExit(f"{base}: arrays do not match the {meta['n']} clips in its meta")
             self.video.append(video)
@@ -82,7 +83,7 @@ def main(argv=None):
     p.add_argument("--data", required=True)
     p.add_argument("--out", default="run")
     p.add_argument("--steps", type=int, default=120000)
-    p.add_argument("--batch", type=int, default=64)
+    p.add_argument("--batch", type=int, default=64, help="clips per step, summed over all GPUs")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--warmup", type=int, default=1000)
     p.add_argument("--text-dropout", type=float, default=0.1)
@@ -98,12 +99,20 @@ def main(argv=None):
 
     if a.threads:
         torch.set_num_threads(a.threads)
+    rank, world = int(os.environ.get("LOCAL_RANK", "0")), int(os.environ.get("WORLD_SIZE", "1"))
+    lead = rank == 0
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     amp = dev == "cuda"
+    if world > 1:
+        dist.init_process_group("nccl" if amp else "gloo")
+        if amp:
+            torch.cuda.set_device(rank)
     os.makedirs(a.out, exist_ok=True)
     corpus = Corpus(a.data)
-    print(f"corpus: {len(corpus.train_idx):,} train clips, {len(corpus.val_idx):,} val clips, "
-          f"{corpus.variants} variants each", flush=True)
+    share = a.batch // world
+    if lead:
+        print(f"corpus: {len(corpus.train_idx):,} train clips, {len(corpus.val_idx):,} val clips, "
+              f"{corpus.variants} variants each", flush=True)
     if len(corpus.train_idx) < a.batch or len(corpus.val_idx) == 0:
         raise SystemExit("corpus too small to train on")
 
@@ -122,23 +131,34 @@ def main(argv=None):
         raw.load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"])
         step = ck["step"]
-        print(f"resumed from {source} at step {step}", flush=True)
-    model = torch.nn.DataParallel(raw) if dev == "cuda" and torch.cuda.device_count() > 1 else raw
-    print(f"generator: {sum(q.numel() for q in raw.parameters()) / 1e6:.1f}M parameters, sequence {cfg.block_size}, "
-          f"vocabulary {cfg.vocab_size}, device {dev} x{max(torch.cuda.device_count(), 1)}", flush=True)
+        if lead:
+            print(f"resumed from {source} at step {step}", flush=True)
+    if world > 1:
+        model = torch.nn.parallel.DistributedDataParallel(raw, device_ids=[rank] if amp else None)
+        mode = f"{world} processes"
+    elif amp and torch.cuda.device_count() > 1:
+        model = torch.nn.DataParallel(raw)
+        mode = f"DataParallel x{torch.cuda.device_count()}"
+    else:
+        model, mode = raw, "one device"
+    if lead:
+        print(f"generator: {sum(q.numel() for q in raw.parameters()) / 1e6:.1f}M parameters, sequence {cfg.block_size}, "
+              f"vocabulary {cfg.vocab_size}, device {dev}, {mode}", flush=True)
 
     def save():
         blob = {"model": raw.state_dict(), "opt": opt.state_dict(), "step": step, "cfg": cfg.__dict__}
         torch.save(blob, ckpt + ".tmp")
         os.replace(ckpt + ".tmp", ckpt)
 
-    rng = np.random.default_rng(step + 17)
-    log = open(os.path.join(a.out, "log.jsonl"), "a")
-    t0, start, running = time.time(), step, []
+    torch.manual_seed(step * 2 + rank + 5)
+    rng = np.random.default_rng([step + 17, rank])
+    log = open(os.path.join(a.out, "log.jsonl"), "a") if lead else None
+    t0, running = time.time(), []
+    mark, mark_step = t0, step
     done = step >= a.steps
     model.train()
     while not done:
-        text, video = corpus.batch(corpus.train_idx[rng.integers(len(corpus.train_idx), size=a.batch)], rng, dev)
+        text, video = corpus.batch(corpus.train_idx[rng.integers(len(corpus.train_idx), size=share)], rng, dev)
         seq, hidden = build_inputs(text, video, cfg, a.text_dropout, a.prefix_p)
         for g in opt.param_groups:
             g["lr"] = lr_at(step, a.steps, a.lr, a.warmup)
@@ -153,26 +173,38 @@ def main(argv=None):
         scaler.step(opt)
         scaler.update()
         step += 1
-        running.append(float(loss))
+        running.append(loss.item())
 
         hours = (time.time() - t0) / 3600
         done = step >= a.steps or bool(a.max_hours and hours >= a.max_hours)
+        if world > 1:
+            flag = torch.tensor([int(done)], device=dev)
+            dist.broadcast(flag, 0)
+            done = bool(flag.item())
+        if not lead:
+            continue
         if step % a.log_every == 0 or done:
             row = {"step": step, "loss": round(sum(running) / len(running), 4), "lr": round(opt.param_groups[0]["lr"], 7),
-                   "clips_per_s": round((step - start) * a.batch / max(time.time() - t0, 1e-6), 1), "hours": round(hours, 3)}
+                   "clips_per_s": round((step - mark_step) * share * world / max(time.time() - mark, 1e-6), 1),
+                   "hours": round(hours, 3)}
             print(json.dumps(row), flush=True)
             log.write(json.dumps(row) + "\n")
             log.flush()
             running = []
+            mark, mark_step = time.time(), step
         if step % a.eval_every == 0 or done:
-            with_text = val_loss(raw, cfg, corpus, dev, amp, a.batch)
-            without = val_loss(raw, cfg, corpus, dev, amp, a.batch, blank=True)
+            with_text = val_loss(raw, cfg, corpus, dev, amp, share)
+            without = val_loss(raw, cfg, corpus, dev, amp, share, blank=True)
             row = {"step": step, "val": round(with_text, 4), "val_blank": round(without, 4), "gap": round(without - with_text, 4)}
             print("  EVAL " + json.dumps(row), flush=True)
             log.write(json.dumps(row) + "\n")
             log.flush()
             save()
-    print(f"done at step {step} after {(time.time() - t0) / 3600:.2f} h", flush=True)
+            mark, mark_step = time.time(), step
+    if world > 1:
+        dist.destroy_process_group()
+    if lead:
+        print(f"done at step {step} after {(time.time() - t0) / 3600:.2f} h", flush=True)
     return step
 
 

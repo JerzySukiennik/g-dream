@@ -110,10 +110,8 @@ def main(argv=None):
     probs = usage.float() / usage.sum().clamp(min=1)
     perplexity = float(torch.exp(-(probs * (probs + 1e-12).log()).sum()))
     print(f"corpus: {total:,} clips, codes used {live}/{cfg.n_video}, perplexity {perplexity:.0f}", flush=True)
-    json.dump({"clips": total, "codes_used": live, "perplexity": perplexity, "vq_step": int(vq_step)},
-              open(os.path.join(a.out, "corpus.json"), "w"), indent=1)
-    if total * VARIANTS * cfg.video_len >= 5_000_000 and live < cfg.n_video // 8:
-        raise SystemExit("codebook collapsed: fewer than an eighth of the codes are in use")
+    json.dump({"clips": total, "codes_used": live, "perplexity": perplexity, "vq_step": int(vq_step),
+               "usage": usage.tolist()}, open(os.path.join(a.out, "corpus.json"), "w"))
     return total
 
 

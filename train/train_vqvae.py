@@ -1,4 +1,4 @@
-"""Train the video tokenizer on clip packs: L1 on pixels, on frame-to-frame change and on spatial edges, plus codebook commitment; no pretrained perceptual loss, no discriminator."""
+"""Train the video tokenizer on clip packs, on one device: L1 on pixels, on frame-to-frame change and on spatial edges, plus codebook commitment; no pretrained perceptual loss, no discriminator."""
 
 import argparse
 import json
@@ -8,7 +8,6 @@ import sys
 import time
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
@@ -49,6 +48,7 @@ def main(argv=None):
     p.add_argument("--warmup", type=int, default=500)
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--codes", type=int, default=4096)
+    p.add_argument("--arch", default="{}", help="JSON overrides for VideoVQ, ignored when resuming")
     p.add_argument("--log-every", type=int, default=100)
     p.add_argument("--eval-every", type=int, default=1000)
     p.add_argument("--max-hours", type=float, default=0.0)
@@ -71,26 +71,24 @@ def main(argv=None):
     fixed = torch.stack([center_band(val[i]) for i in range(0, len(val), max(1, len(val) // 16))][:16])
 
     torch.backends.cudnn.benchmark = True
-    model = VideoVQ(n_codes=a.codes).to(dev)
+    ckpt = os.path.join(a.out, "vqvae.pt")
+    source = ckpt if os.path.exists(ckpt) else a.resume
+    ck = torch.load(source, map_location="cpu", weights_only=False) if source else None
+    model = VideoVQ(**(ck["arch"] if ck else {"n_codes": a.codes, **json.loads(a.arch)})).to(dev)
     if amp:
         model.encoder.to(memory_format=torch.channels_last_3d)
         model.decoder.to(memory_format=torch.channels_last_3d)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, betas=(0.9, 0.95), weight_decay=0.0)
     scaler = torch.cuda.amp.GradScaler(enabled=amp)
     step = 0
-    ckpt = os.path.join(a.out, "vqvae.pt")
-    source = ckpt if os.path.exists(ckpt) else a.resume
-    if source:
-        ck = torch.load(source, map_location="cpu", weights_only=False)
+    if ck:
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"])
         step = ck["step"]
         print(f"resumed from {source} at step {step}", flush=True)
     enc, dec = model.encoder, model.decoder
-    if dev == "cuda" and torch.cuda.device_count() > 1:
-        enc, dec = nn.DataParallel(enc), nn.DataParallel(dec)
     n_params = sum(q.numel() for q in model.parameters()) / 1e6
-    print(f"tokenizer: {n_params:.1f}M parameters, {a.codes} codes, device {dev} x{max(torch.cuda.device_count(), 1)}", flush=True)
+    print(f"tokenizer: {n_params:.1f}M parameters, {json.dumps(model.arch)}, device {dev}", flush=True)
 
     def evaluate():
         model.eval()
@@ -109,17 +107,20 @@ def main(argv=None):
         torch.save(blob, ckpt + ".tmp")
         os.replace(ckpt + ".tmp", ckpt)
 
-    t0, start, seen = time.time(), step, set()
+    t0, seen = time.time(), set()
+    mark, mark_step, waited = t0, step, 0.0
     log = open(os.path.join(a.out, "vq_log.jsonl"), "a")
     it = iter(dl)
     model.train()
     done = step >= a.steps
     while not done:
+        tick = time.time()
         try:
             batch = next(it)
         except StopIteration:
             it = iter(dl)
             batch = next(it)
+        waited += time.time() - tick
         x = to_model(batch.to(dev, non_blocking=True))
         clock = (time.time() - t0) / 3600 / a.max_hours if a.max_hours else 0.0
         for g in opt.param_groups:
@@ -143,17 +144,19 @@ def main(argv=None):
         hours = (time.time() - t0) / 3600
         done = step >= a.steps or bool(a.max_hours and hours >= a.max_hours)
         if step % a.log_every == 0 or done:
-            rate = (step - start) * a.batch / max(time.time() - t0, 1e-6)
+            span = max(time.time() - mark, 1e-6)
             live = int((model.quant.cluster_size > 1.0).sum())
-            row = {"step": step, "loss": round(float(loss), 4), "rec": round(float(rec), 4),
-                   "motion": round(float(motion), 4), "edges": round(float(edges), 4),
-                   "commit": round(float(commit), 4), "codes_seen": len(seen), "codes_live": live,
+            row = {"step": step, "loss": round(loss.item(), 4), "rec": round(rec.item(), 4),
+                   "motion": round(motion.item(), 4), "edges": round(edges.item(), 4),
+                   "commit": round(commit.item(), 4), "codes_seen": len(seen), "codes_live": live,
                    "lr": round(opt.param_groups[0]["lr"], 7),
-                   "clips_per_s": round(rate, 1), "hours": round(hours, 3)}
+                   "clips_per_s": round((step - mark_step) * a.batch / span, 1), "loader_wait": round(waited / span, 2),
+                   "hours": round(hours, 3)}
             print(json.dumps(row), flush=True)
             log.write(json.dumps(row) + "\n")
             log.flush()
             seen = set()
+            mark, mark_step, waited = time.time(), step, 0.0
         if step % a.eval_every == 0 or done:
             out_px = evaluate()
             score = psnr(out_px, fixed)

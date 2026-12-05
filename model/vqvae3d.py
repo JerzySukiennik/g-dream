@@ -1,4 +1,4 @@
-"""Video tokenizer: 32 frames of 112x32 <-> an 8x4x14 grid of codebook ids (4x in time, 8x in space), 3D convolutions with an EMA codebook as in G-Weird's VQ-VAE."""
+"""Video tokenizer: 32 frames of 112x32 <-> an 8x4x14 grid of codebook ids (4x in time, 8x in space); a patch stem, residual 3D convolutions, learned upsampling and a patch head, with an EMA codebook as in G-Weird's VQ-VAE."""
 
 import torch
 import torch.nn as nn
@@ -8,13 +8,20 @@ GRID = (8, 4, 14)
 CLIP = (32, 32, 112)
 
 
+def conv3(in_ch, out_ch, split):
+    if not split:
+        return nn.Conv3d(in_ch, out_ch, 3, padding=1)
+    return nn.Sequential(nn.Conv3d(in_ch, out_ch, (1, 3, 3), padding=(0, 1, 1)),
+                         nn.Conv3d(out_ch, out_ch, (3, 1, 1), padding=(1, 0, 0)))
+
+
 class ResBlock3d(nn.Module):
-    def __init__(self, in_ch, out_ch):
+    def __init__(self, in_ch, out_ch, split=False):
         super().__init__()
         self.norm1 = nn.GroupNorm(8, in_ch)
-        self.conv1 = nn.Conv3d(in_ch, out_ch, 3, padding=1)
+        self.conv1 = conv3(in_ch, out_ch, split)
         self.norm2 = nn.GroupNorm(8, out_ch)
-        self.conv2 = nn.Conv3d(out_ch, out_ch, 3, padding=1)
+        self.conv2 = conv3(out_ch, out_ch, split)
         self.skip = nn.Conv3d(in_ch, out_ch, 1) if in_ch != out_ch else nn.Identity()
 
     def forward(self, x):
@@ -38,23 +45,17 @@ class AttnBlock3d(nn.Module):
         return x + self.proj(out.transpose(2, 3).reshape(b, c, t, h, w))
 
 
-class Up(nn.Module):
-    def __init__(self, in_ch, out_ch, scale):
-        super().__init__()
-        self.scale = scale
-        self.conv = nn.Conv3d(in_ch, out_ch, 3, padding=1)
-
-    def forward(self, x):
-        return self.conv(F.interpolate(x, scale_factor=self.scale, mode="nearest"))
+def stack(ch, n, split):
+    return nn.Sequential(*[ResBlock3d(ch, ch, split) for _ in range(n)])
 
 
 class Encoder(nn.Module):
-    def __init__(self, c1, c2, dim):
+    def __init__(self, c1, c2, dim, depth, split):
         super().__init__()
         self.stem = nn.Conv3d(3, c1, kernel_size=(2, 4, 4), stride=(2, 4, 4))
-        self.low = nn.Sequential(ResBlock3d(c1, c1), ResBlock3d(c1, c1))
+        self.low = stack(c1, depth[0], split)
         self.down = nn.Conv3d(c1, c2, 3, stride=2, padding=1)
-        self.mid = nn.Sequential(ResBlock3d(c2, c2), AttnBlock3d(c2), ResBlock3d(c2, c2), ResBlock3d(c2, c2))
+        self.mid = nn.Sequential(ResBlock3d(c2, c2), AttnBlock3d(c2), *stack(c2, depth[1] - 1, False))
         self.norm = nn.GroupNorm(8, c2)
         self.out = nn.Conv3d(c2, dim, 1)
 
@@ -64,23 +65,23 @@ class Encoder(nn.Module):
 
 
 class Decoder(nn.Module):
-    def __init__(self, d3, d2, d1, d0, dim):
+    def __init__(self, d3, d2, d1, dim, depth, split):
         super().__init__()
         self.inp = nn.Conv3d(dim, d3, 3, padding=1)
-        self.mid = nn.Sequential(ResBlock3d(d3, d3), AttnBlock3d(d3), ResBlock3d(d3, d3))
-        self.up2 = Up(d3, d2, (2, 2, 2))
-        self.s2 = nn.Sequential(ResBlock3d(d2, d2), ResBlock3d(d2, d2))
-        self.up1 = Up(d2, d1, (1, 2, 2))
-        self.s1 = nn.Sequential(ResBlock3d(d1, d1), ResBlock3d(d1, d1))
-        self.up0 = Up(d1, d0, (2, 2, 2))
-        self.s0 = ResBlock3d(d0, d0)
-        self.norm = nn.GroupNorm(8, d0)
-        self.out = nn.Conv3d(d0, 3, 3, padding=1)
+        self.mid = nn.Sequential(ResBlock3d(d3, d3), AttnBlock3d(d3), *stack(d3, depth[0] - 1, False))
+        self.up2 = nn.ConvTranspose3d(d3, d2, (2, 2, 2), stride=(2, 2, 2))
+        self.s2 = stack(d2, depth[1], split)
+        self.up1 = nn.ConvTranspose3d(d2, d1, (1, 2, 2), stride=(1, 2, 2))
+        self.s1 = stack(d1, depth[2], split)
+        self.norm = nn.GroupNorm(8, d1)
+        self.out = nn.Conv3d(d1, 24, 3, padding=1)
 
     def forward(self, z):
-        h = self.s2(self.up2(self.mid(self.inp(z))))
-        h = self.s0(self.up0(self.s1(self.up1(h))))
-        return self.out(F.silu(self.norm(h)))
+        h = self.s1(self.up1(self.s2(self.up2(self.mid(self.inp(z))))))
+        h = self.out(F.silu(self.norm(h)))
+        b, _, t, y, x = h.shape
+        h = h.view(b, 3, 2, 2, 2, t, y, x).permute(0, 1, 5, 2, 6, 3, 7, 4)
+        return h.reshape(b, 3, t * 2, y * 2, x * 2)
 
 
 class Quantizer(nn.Module):
@@ -146,12 +147,14 @@ class Quantizer(nn.Module):
 
 
 class VideoVQ(nn.Module):
-    def __init__(self, n_codes=4096, dim=64, enc=(128, 256), dec=(384, 192, 96, 48)):
+    def __init__(self, n_codes=4096, dim=64, enc=(128, 256), dec=(320, 160, 64), enc_depth=(1, 3), dec_depth=(2, 2, 1),
+                 split=True):
         super().__init__()
-        self.arch = dict(n_codes=n_codes, dim=dim, enc=tuple(enc), dec=tuple(dec))
-        self.encoder = Encoder(enc[0], enc[1], dim)
+        self.arch = dict(n_codes=n_codes, dim=dim, enc=tuple(enc), dec=tuple(dec), enc_depth=tuple(enc_depth),
+                         dec_depth=tuple(dec_depth), split=split)
+        self.encoder = Encoder(enc[0], enc[1], dim, enc_depth, split)
         self.quant = Quantizer(n_codes, dim)
-        self.decoder = Decoder(dec[0], dec[1], dec[2], dec[3], dim)
+        self.decoder = Decoder(dec[0], dec[1], dec[2], dim, dec_depth, split)
 
     def forward(self, x):
         q, commit, idx = self.quant(self.encoder(x))

@@ -4,6 +4,7 @@ import glob
 import io
 import json
 import os
+import shutil
 
 import numpy as np
 from PIL import Image
@@ -81,6 +82,17 @@ class Pack:
     def rows(self):
         with open(self.prefix + ".jsonl", encoding="utf-8") as f:
             return [json.loads(line) for line in f]
+
+
+def localize(prefixes, dest):
+    os.makedirs(dest, exist_ok=True)
+    out = []
+    for prefix in prefixes:
+        target = os.path.join(dest, os.path.basename(prefix))
+        for ext in (".bin", ".jsonl", ".idx.npy", "_meta.json"):
+            shutil.copyfile(prefix + ext, target + ext)
+        out.append(target)
+    return out
 
 
 def find_packs(root):

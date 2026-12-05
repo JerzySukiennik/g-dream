@@ -1,0 +1,25 @@
+#!/bin/sh
+# Print the stdout lines (and error lines) of a finished Kaggle kernel's log: tools/klog main|second <kernel>
+here=$(cd "$(dirname "$0")" && pwd)
+acc=$1
+case "$acc" in main) user=jerzysukiennik;; *) user=jerzysukienik;; esac
+"$here/kg" "$acc" kernels logs "$user/$2" 2>/dev/null | /usr/bin/python3 -I -c '
+import json, sys
+raw = sys.stdin.read()
+start = raw.find("[{")
+try:
+    rows = json.loads(raw[start:]) if start >= 0 else []
+except ValueError:
+    rows = []
+    for line in raw.splitlines():
+        line = line.strip().lstrip(",")
+        if line.startswith("{"):
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+for r in rows:
+    d = r.get("data", "").rstrip()
+    if r.get("stream_name") == "stdout" or any(k in d for k in ("Error", "Traceback", "Killed", "rror:")):
+        print("%7.0fs  %s" % (r.get("time", 0), d[:400]))
+'
