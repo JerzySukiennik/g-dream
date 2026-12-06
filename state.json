@@ -31,6 +31,13 @@
    "status": "COMPLETE",
    "ts": 1796584047.2387235,
    "counted": true
+  },
+  {
+   "name": "gdream-mg-s5",
+   "account": "main",
+   "hours": 11.0,
+   "status": "QUEUED",
+   "ts": 1796589568.458838
   }
  ],
  "steps": {
