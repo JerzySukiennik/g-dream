@@ -20,7 +20,7 @@
    "name": "gdream-mg-s3",
    "account": "second",
    "hours": 11.0,
-   "status": "QUEUED",
+   "status": "RUNNING",
    "ts": 1796543660.6773763
   }
  ],
