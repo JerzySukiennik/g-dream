@@ -7,3 +7,6 @@
 [2026-12-06 08:52] second/gdream-mg-s2 ended at step 64468/200000, validation loss 7.4697 -> 6.5038
 [2026-12-06 08:52] launching jerzysukienik/gdream-mg-s3 (11.0 h from step 64468) with gdream-run-1, gdream-tok-2, gdream-mg-s2
 [2026-12-06 08:54] push jerzysukienik/gdream-mg-s3: running after 2 pushes
+[2026-12-06 20:04] second/gdream-mg-s3 ended at step 122551/200000, validation loss 7.4697 -> 6.417
+[2026-12-06 20:04] launching jerzysukienik/gdream-mg-s4 (0.8 h from step 122551) with gdream-run-1, gdream-tok-2, gdream-mg-s3
+[2026-12-06 20:07] push jerzysukienik/gdream-mg-s4: running after 3 pushes
