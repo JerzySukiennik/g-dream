@@ -62,5 +62,7 @@
  "main_week": "2026-12-12",
  "main_used": 0.0,
  "corpus_on": "main:gdream-run-1+gdream-tok-2",
- "corpus_at": 1796587919.6358988
+ "corpus_at": 1796587919.6358988,
+ "moved": "second/gdream-mg-s4->main",
+ "moved_at": 1796588577.5476086
 }
