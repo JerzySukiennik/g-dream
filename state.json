@@ -12,17 +12,30 @@
    "name": "gdream-mg-s2",
    "account": "second",
    "hours": 11.0,
-   "status": "RUNNING",
-   "ts": 1796503364.2268856
+   "status": "COMPLETE",
+   "ts": 1796503364.2268856,
+   "counted": true
+  },
+  {
+   "name": "gdream-mg-s3",
+   "account": "second",
+   "hours": 11.0,
+   "status": "QUEUED",
+   "ts": 1796543660.6773763
   }
  ],
  "steps": {
-  "second/gdream-run-1": 9240
+  "second/gdream-run-1": 9240,
+  "second/gdream-mg-s2": 64468
  },
  "vals": {
   "second/gdream-run-1": [
    7.4697,
    6.8989
+  ],
+  "second/gdream-mg-s2": [
+   7.4697,
+   6.5038
   ]
  },
  "extra_ts": 1796500177.1555977,

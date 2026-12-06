@@ -4,3 +4,6 @@
 [2026-12-05 21:41] gdream-tok-2 is finished, the corpus is gdream-run-1 + gdream-tok-2
 [2026-12-05 21:41] launching jerzysukienik/gdream-mg-s2 (11.0 h from step 9240) with gdream-run-1, gdream-tok-2
 [2026-12-05 21:42] push jerzysukienik/gdream-mg-s2: running after 2 pushes
+[2026-12-06 08:52] second/gdream-mg-s2 ended at step 64468/200000, validation loss 7.4697 -> 6.5038
+[2026-12-06 08:52] launching jerzysukienik/gdream-mg-s3 (11.0 h from step 64468) with gdream-run-1, gdream-tok-2, gdream-mg-s2
+[2026-12-06 08:54] push jerzysukienik/gdream-mg-s3: running after 2 pushes
