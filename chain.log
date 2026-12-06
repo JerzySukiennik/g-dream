@@ -10,3 +10,5 @@
 [2026-12-06 20:04] second/gdream-mg-s3 ended at step 122551/200000, validation loss 7.4697 -> 6.417
 [2026-12-06 20:04] launching jerzysukienik/gdream-mg-s4 (0.8 h from step 122551) with gdream-run-1, gdream-tok-2, gdream-mg-s3
 [2026-12-06 20:07] push jerzysukienik/gdream-mg-s4: running after 3 pushes
+[2026-12-06 21:09] second/gdream-mg-s4 ended at step 126139/200000, validation loss 7.4697 -> 6.4099
+[2026-12-06 21:11] dataset jerzysukiennik/gdream-corpus: Your private Dataset is being created. Please check progress at https://www.kaggle.com/datasets/jerzysukiennik/gdream-corpus

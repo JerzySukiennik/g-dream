@@ -28,14 +28,16 @@
    "name": "gdream-mg-s4",
    "account": "second",
    "hours": 0.8,
-   "status": "RUNNING",
-   "ts": 1796584047.2387235
+   "status": "COMPLETE",
+   "ts": 1796584047.2387235,
+   "counted": true
   }
  ],
  "steps": {
   "second/gdream-run-1": 9240,
   "second/gdream-mg-s2": 64468,
-  "second/gdream-mg-s3": 122551
+  "second/gdream-mg-s3": 122551,
+  "second/gdream-mg-s4": 126139
  },
  "vals": {
   "second/gdream-run-1": [
@@ -49,8 +51,16 @@
   "second/gdream-mg-s3": [
    7.4697,
    6.417
+  ],
+  "second/gdream-mg-s4": [
+   7.4697,
+   6.4099
   ]
  },
  "extra_ts": 1796500177.1555977,
- "extra": "done"
+ "extra": "done",
+ "main_week": "2026-12-12",
+ "main_used": 0.0,
+ "corpus_on": "main:gdream-run-1+gdream-tok-2",
+ "corpus_at": 1796587919.6358988
 }
