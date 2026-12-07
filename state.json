@@ -44,8 +44,9 @@
    "name": "gdream-mg-s6",
    "account": "main",
    "hours": 3.5,
-   "status": "RUNNING",
-   "ts": 1796629893.441435
+   "status": "COMPLETE",
+   "ts": 1796629893.441435,
+   "counted": true
   }
  ],
  "steps": {
@@ -53,7 +54,8 @@
   "second/gdream-mg-s2": 64468,
   "second/gdream-mg-s3": 122551,
   "second/gdream-mg-s4": 126139,
-  "main/gdream-mg-s5": 175839
+  "main/gdream-mg-s5": 175839,
+  "main/gdream-mg-s6": 190953
  },
  "vals": {
   "second/gdream-run-1": [
@@ -75,14 +77,19 @@
   "main/gdream-mg-s5": [
    7.4697,
    6.3353
+  ],
+  "main/gdream-mg-s6": [
+   7.4697,
+   6.393
   ]
  },
  "extra_ts": 1796500177.1555977,
  "extra": "done",
  "main_week": "2026-12-12",
- "main_used": 11.3,
+ "main_used": 15.100000000000001,
  "corpus_on": "main:gdream-run-1+gdream-tok-2",
  "corpus_at": 1796587919.6358988,
  "moved": "second/gdream-mg-s4->main",
- "moved_at": 1796588577.5476086
+ "moved_at": 1796588577.5476086,
+ "idle": 6
 }

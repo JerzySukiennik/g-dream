@@ -18,3 +18,5 @@
 [2026-12-07 08:51] main/gdream-mg-s5 ended at step 175839/200000, validation loss 7.4697 -> 6.3353
 [2026-12-07 08:51] launching jerzysukiennik/gdream-mg-s6 (3.5 h from step 175839) with gdream-corpus, gdream-mg-s5
 [2026-12-07 08:51] push jerzysukiennik/gdream-mg-s6: running after 1 push
+[2026-12-07 12:38] main/gdream-mg-s6 ended at step 190953/200000, validation loss 7.4697 -> 6.393
+[2026-12-07 12:38] no GPU quota left on either account, waiting for the weekly refresh
