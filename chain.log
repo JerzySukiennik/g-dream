@@ -15,3 +15,6 @@
 [2026-12-06 21:22] dataset jerzysukiennik/gdream-ckpt: Your private Dataset is being created. Please check progress at https://www.kaggle.com/datasets/jerzysukiennik/gdream-ckpt
 [2026-12-06 21:33] launching jerzysukiennik/gdream-mg-s5 (11.0 h from step 126139) with gdream-corpus, gdream-ckpt
 [2026-12-06 21:39] push jerzysukiennik/gdream-mg-s5: running after 6 pushes
+[2026-12-07 08:51] main/gdream-mg-s5 ended at step 175839/200000, validation loss 7.4697 -> 6.3353
+[2026-12-07 08:51] launching jerzysukiennik/gdream-mg-s6 (3.5 h from step 175839) with gdream-corpus, gdream-mg-s5
+[2026-12-07 08:51] push jerzysukiennik/gdream-mg-s6: running after 1 push
