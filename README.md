@@ -48,6 +48,7 @@ kernels/                 Kaggle drivers: prep (CPU), vq, tok, mg, bench (GPU), p
 tools/push.py            builds a self-contained kernel and pushes it
 tools/chain.py           after the first run: tokenizes the remaining packs, then generator sessions one after another on two accounts
 tools/kg, tools/klog     Kaggle CLI on either account, log of a finished kernel
+tools/serve.py           local HTTP server for Dream: a caption in, one clip out as MP4 (CPU, two threads)
 ```
 
 ```
