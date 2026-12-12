@@ -23,3 +23,5 @@
 [2026-12-12 02:14] dataset jerzysukienik/gdream-ckpt: Your private Dataset is being created. Please check progress at https://www.kaggle.com/datasets/jerzysukienik/gdream-ckpt
 [2026-12-12 02:25] launching jerzysukienik/gdream-mg-s7 (11.0 h from step 190953) with gdream-run-1, gdream-tok-2, gdream-ckpt
 [2026-12-12 02:25] push jerzysukienik/gdream-mg-s7: running after 1 push
+[2026-12-12 04:18] second/gdream-mg-s7 ended at step 200000/200000, validation loss 7.4697 -> 6.3414
+[2026-12-12 04:18] training finished in gdream-mg-s7

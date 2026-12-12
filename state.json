@@ -52,8 +52,9 @@
    "name": "gdream-mg-s7",
    "account": "second",
    "hours": 11.0,
-   "status": "RUNNING",
-   "ts": 1797038721.4507444
+   "status": "COMPLETE",
+   "ts": 1797038721.4507444,
+   "counted": true
   }
  ],
  "steps": {
@@ -62,7 +63,8 @@
   "second/gdream-mg-s3": 122551,
   "second/gdream-mg-s4": 126139,
   "main/gdream-mg-s5": 175839,
-  "main/gdream-mg-s6": 190953
+  "main/gdream-mg-s6": 190953,
+  "second/gdream-mg-s7": 200000
  },
  "vals": {
   "second/gdream-run-1": [
@@ -88,6 +90,10 @@
   "main/gdream-mg-s6": [
    7.4697,
    6.393
+  ],
+  "second/gdream-mg-s7": [
+   7.4697,
+   6.3414
   ]
  },
  "extra_ts": 1796500177.1555977,
