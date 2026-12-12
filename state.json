@@ -52,7 +52,7 @@
    "name": "gdream-mg-s7",
    "account": "second",
    "hours": 11.0,
-   "status": "QUEUED",
+   "status": "RUNNING",
    "ts": 1797038721.4507444
   }
  ],
