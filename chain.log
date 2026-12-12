@@ -21,3 +21,5 @@
 [2026-12-07 12:38] main/gdream-mg-s6 ended at step 190953/200000, validation loss 7.4697 -> 6.393
 [2026-12-07 12:38] no GPU quota left on either account, waiting for the weekly refresh
 [2026-12-12 02:14] dataset jerzysukienik/gdream-ckpt: Your private Dataset is being created. Please check progress at https://www.kaggle.com/datasets/jerzysukienik/gdream-ckpt
+[2026-12-12 02:25] launching jerzysukienik/gdream-mg-s7 (11.0 h from step 190953) with gdream-run-1, gdream-tok-2, gdream-ckpt
+[2026-12-12 02:25] push jerzysukienik/gdream-mg-s7: running after 1 push

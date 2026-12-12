@@ -47,6 +47,13 @@
    "status": "COMPLETE",
    "ts": 1796629893.441435,
    "counted": true
+  },
+  {
+   "name": "gdream-mg-s7",
+   "account": "second",
+   "hours": 11.0,
+   "status": "QUEUED",
+   "ts": 1797038721.4507444
   }
  ],
  "steps": {
