@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve G-Dream to Dream on this machine: POST /scene with {"prompt": "..."} answers with one clip as an MP4 (112x32 enlarged four times, frames blended from 8 up to 24 a second). One clip at a time on two threads, so the laptop stays quiet.
+"""Serve G-Dream to Dream on this machine: POST /scene with {"prompt": "..."} answers with one clip as an MP4 (112x32 enlarged four times with hard pixels, frames blended from 8 up to 24 a second). One clip at a time on two threads, so the laptop stays quiet.
 
     nice -n 10 python tools/serve.py --weights Niepotrzebne/wagi --port 8991
     curl -s localhost:8991/scene -d '{"prompt": "A campfire burning in the dark"}' -o clip.mp4
@@ -65,7 +65,7 @@ def to_mp4(frames):
     fd, path = tempfile.mkstemp(suffix=".mp4")
     os.close(fd)
     try:
-        look = f"scale={w * ENLARGE}:{h * ENLARGE}:flags=bicubic,framerate=fps={OUT_FPS}:interp_start=0:interp_end=255:scene=100"
+        look = f"scale={w * ENLARGE}:{h * ENLARGE}:flags=neighbor,framerate=fps={OUT_FPS}:interp_start=0:interp_end=255:scene=100"
         p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
                             "-r", str(FPS), "-i", "-", "-vf", look, "-c:v", "libx264", "-preset", "medium", "-crf", "14",
                             "-pix_fmt", "yuv420p", "-movflags", "+faststart", path],
