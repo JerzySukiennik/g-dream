@@ -49,6 +49,7 @@ tools/push.py            builds a self-contained kernel and pushes it
 tools/chain.py           after the first run: tokenizes the remaining packs, then generator sessions one after another on two accounts
 tools/kg, tools/klog     Kaggle CLI on either account, log of a finished kernel
 tools/serve.py           local HTTP server for Dream: a caption in, one clip out as MP4 (CPU, two threads)
+tools/export_web.py      ONNX export for the browser (int8-packed weights), checked against PyTorch; Dream serves it
 ```
 
 ```
